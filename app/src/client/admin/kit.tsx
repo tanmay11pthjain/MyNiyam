@@ -101,7 +101,8 @@ export function Sheet({ title, danger, onClose, children }: { title: string; dan
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>("input, select, textarea, button:not([data-close])")?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    // Escape inside a pop-up opened from this sheet (the photo cropper) closes only that pop-up.
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !(e.target as Element | null)?.closest?.("dialog")) onClose(); };
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("keydown", onKey); prev?.focus?.(); };
   }, [onClose]);
@@ -168,7 +169,7 @@ export function move<T>(list: T[], from: number, to: number): T[] {
   return out;
 }
 
-export { shrinkImage, upload } from "../images";
+export { upload } from "../images";
 
 /** "2026-10-18" → "18 Oct"; null → "Never". */
 export function shortDate(d: string | null): string {

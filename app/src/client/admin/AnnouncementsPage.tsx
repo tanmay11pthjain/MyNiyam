@@ -4,7 +4,8 @@ import { api } from "../api";
 import { Button } from "../ui";
 import { useAdmin } from "./AdminApp";
 import { Icon } from "./icons";
-import { Confirm, LoadError, Loading, Sheet, Switch, UpDown, move, sayAdmin, shortDate, shrinkImage, upload, useLoad, useToast } from "./kit";
+import { Confirm, LoadError, Loading, Sheet, Switch, UpDown, move, sayAdmin, shortDate, upload, useLoad, useToast } from "./kit";
+import { useCropper } from "../Cropper";
 import type { Announcement, AnnouncementInput, AnnouncementsPage as Page } from "@/lib/admin-types";
 
 const BLANK: AnnouncementInput = {
@@ -88,6 +89,7 @@ function Editor({ a, initial, page, onClose, onSaved }: {
   const [uploading, setUploading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [del, setDel] = useState(false);
+  const { crop, cropper } = useCropper();
   const up = (p: Partial<AnnouncementInput>) => { setF((x) => ({ ...x, ...p })); setErr(null); };
   const hasButton = f.buttonLabel !== null || f.buttonUrl !== null;
 
@@ -116,7 +118,9 @@ function Editor({ a, initial, page, onClose, onSaved }: {
     if (!file) return;
     setUploading(true); setErr(null);
     try {
-      const r = await upload<{ imageUrl: string }>("/api/admin/announcements/image", await shrinkImage(file, 1280, 16 / 9));
+      const picked = await crop(file, { aspect: 16 / 9, size: 1280, title: "Adjust the picture" });
+      if (!picked) { setUploading(false); return; }
+      const r = await upload<{ imageUrl: string }>("/api/admin/announcements/image", picked);
       if (r.ok) up({ imageUrl: r.data.imageUrl }); else setErr(sayAdmin(r.err));
     } catch {
       setErr("That picture couldn't be read. Try another one.");
@@ -139,6 +143,7 @@ function Editor({ a, initial, page, onClose, onSaved }: {
 
   return (
     <Sheet title={a ? "Edit announcement" : "New announcement"} onClose={onClose}>
+      {cropper}
       <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <div className="field"><label className="label" htmlFor="at">Title</label>
           <input id="at" className="input" value={f.title} maxLength={60} placeholder="e.g. Paryushan shibir registration" onChange={(e) => up({ title: e.target.value })} /></div>
@@ -147,11 +152,11 @@ function Editor({ a, initial, page, onClose, onSaved }: {
 
         <div className="field">
           <span className="label">Picture <span className="opt">(optional)</span></span>
-          <span className="hint">A wide picture (16:9) works best. We trim it to fit. Without one, the title shows on a saffron card.</span>
+          <span className="hint">A wide picture (16:9) works best. You can move and zoom it to fit. Without one, the title shows on a saffron card.</span>
           {f.imageUrl && <img src={f.imageUrl} alt="" style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", borderRadius: "var(--r-m)" }} />}
           <label className={`btn btn-${f.imageUrl ? "quiet" : "secondary"}`} style={{ cursor: "pointer" }}>
             {uploading ? "Uploading…" : f.imageUrl ? "Change picture" : "Add a picture"}
-            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(e) => void pick(e.target.files?.[0])} />
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; void pick(file); }} />
           </label>
           {f.imageUrl && <Button kind="quiet" onClick={() => up({ imageUrl: null })}>Remove picture</Button>}
         </div>

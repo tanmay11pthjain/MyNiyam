@@ -3,7 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "@/server/db";
 import { createProfile, findSanghByCode, joinSangh } from "@/server/onboarding";
 import { setLog } from "@/server/today";
-import { adminEraseFamily, adminExportFamily, deleteMyAccount, exportMyData } from "@/server/privacy";
+import { adminEraseFamily, deleteMyAccount } from "@/server/privacy";
+import { memberReport, myReport, personWorkbook } from "@/server/person-report";
+import { toXlsx } from "@/server/xlsx";
 
 let n = 0;
 const phone = () => `+9195${String(Date.now() % 1e6).padStart(6, "0")}${String(n++ % 100).padStart(2, "0")}`;
@@ -32,10 +34,17 @@ describe("data rights", () => {
     const [nm] = await sql()`select id from public.niyams where sangh_id = ${heer} and type = 'yesno' and status = 'active' limit 1`;
     const [{ d }] = await sql()`select private.local_today()::text as d`;
     await setLog(f.accountId, f.profileId, { niyamId: nm.id, date: d });
-    const x = await exportMyData(f.accountId);
-    expect(x!.phone).toBe(f.phone);
-    expect(x!.people).toHaveLength(1);
-    expect(x!.people[0].logs).toHaveLength(1);
+    const x = (await myReport(f.accountId, f.profileId))!;
+    expect(x.name).toBe("Asha");
+    expect(x.phone.replace(/\D/g, "")).toBe(f.phone.slice(1));
+    expect(x.daily).toHaveLength(1);
+    expect(x.totals).toMatchObject({ daysLogged: 1, kept: 1 });
+    expect(x.totals.ap).toBeGreaterThanOrEqual(0);
+    const file = toXlsx(personWorkbook(x));
+    expect(file[0]).toBe(0x50); // a zip ("PK")
+    // Someone else's person is not this member's to download.
+    const other = await family();
+    expect(await myReport(f.accountId, other.profileId)).toBeNull();
   });
 
   it("a member deletes their number and everything on it", async () => {
@@ -45,11 +54,12 @@ describe("data rights", () => {
     expect(await sql()`select 1 from public.profiles where id = ${f.profileId}`).toHaveLength(0);
   });
 
-  it("an admin exports and erases only their own sangh's families", async () => {
+  it("an admin sees reports of and erases only their own sangh's families", async () => {
     const mine = await family();
     const other = await family(shan);
-    expect((await adminExportFamily(heerAdmin, heer, mine.accountId))!.people[0].name).toBe("Asha");
-    expect(await adminExportFamily(heerAdmin, heer, other.accountId)).toBeNull();
+    const [{ d }] = await sql()`select private.local_today()::text as d`;
+    expect((await memberReport(heerAdmin, heer, mine.profileId, d, d))!.name).toBe("Asha");
+    expect(await memberReport(heerAdmin, heer, other.profileId, d, d)).toBeNull();
     expect(await adminEraseFamily(heerAdmin, heer, other.accountId)).toBe(false);
     expect(await sql()`select 1 from public.accounts where id = ${other.accountId}`).toHaveLength(1);
     expect(await adminEraseFamily(heerAdmin, heer, mine.accountId)).toBe(true);

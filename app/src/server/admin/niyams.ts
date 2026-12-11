@@ -8,13 +8,13 @@ import type { Niyam, NiyamsPage } from "@/lib/admin-types";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 // points: a tapasya level's own AP (Upvas earns more than Navkarsi). Missing = the niyam's points.
-const option = z.object({ value: z.string().min(1).max(40), en: z.string().trim().min(1).max(40), hi: z.string().trim().max(40).optional(),
+const option = z.object({ value: z.string().min(1).max(40).regex(/^[^,]+$/), en: z.string().trim().min(1).max(40), hi: z.string().trim().max(40).optional(),
   points: z.number().int().min(0).max(500).optional() });
 
 export const niyamInput = z.object({
   name: z.string().trim().min(1).max(60),
   nameHi: z.string().trim().max(60).nullable().default(null).transform((s) => s || null),
-  type: z.enum(["yesno", "count", "duration", "choice"]),
+  type: z.enum(["yesno", "count", "duration", "choice", "multi"]),
   target: z.number().int().min(1).max(100000).nullable().default(null),
   options: z.array(option).max(12).default([]),
   icon: z.string().max(24).nullable().default(null),
@@ -34,7 +34,7 @@ export const niyamInput = z.object({
 }).superRefine((n, ctx) => {
   const bad = (path: string) => ctx.addIssue({ code: "custom", path: [path], message: path });
   if ((n.type === "count" || n.type === "duration") && !n.target) bad("target");
-  if (n.type === "choice" && (n.options.length < 2 || new Set(n.options.map((o) => o.value)).size !== n.options.length)) bad("options");
+  if ((n.type === "choice" || n.type === "multi") && (n.options.length < 2 || new Set(n.options.map((o) => o.value)).size !== n.options.length)) bad("options");
   if (n.schedule === "weekdays" && n.weekdays.length === 0) bad("weekdays");
   if (n.schedule === "range" && (!n.startDate || !n.endDate || n.startDate > n.endDate)) bad("dates");
   if (n.schedule === "dates" && n.dates.length === 0) bad("dates");
@@ -75,7 +75,7 @@ export async function getNiyams(phone: string, sanghId: string): Promise<NiyamsP
 function columns(n: NiyamBody) {
   const typed = n.type === "count" || n.type === "duration";
   return {
-    name: n.name, name_hi: n.nameHi, type: n.type, target: typed ? n.target : null, options: n.type === "choice" ? n.options : [],
+    name: n.name, name_hi: n.nameHi, type: n.type, target: typed ? n.target : null, options: n.type === "choice" || n.type === "multi" ? n.options : [],
     icon: n.icon, note: n.note, all_classes: n.allClasses, schedule: n.schedule,
     weekdays: n.schedule === "weekdays" ? [...new Set(n.weekdays)].sort() : null,
     start_date: n.schedule === "range" ? n.startDate : null, end_date: n.schedule === "range" ? n.endDate : null, is_core: n.isCore,

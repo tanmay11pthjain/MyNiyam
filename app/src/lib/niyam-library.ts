@@ -16,7 +16,14 @@ export const NIYAM_LIBRARY: LibraryItem[] = [
   { name: "Navkar jaap", nameHi: "नवकार जाप", type: "count", target: 108, options: [], icon: "mala", note: "Count on a mala." },
   { name: "Samayik", nameHi: "सामायिक", type: "duration", target: 48, options: [], icon: "clock", note: "48 minutes of equanimity." },
   { name: "Swadhyay", nameHi: "स्वाध्याय", type: "duration", target: 30, options: [], icon: "book", note: "Read or study scripture." },
-  yesno("Pratikraman", "प्रतिक्रमण", "hands"),
+  {
+    name: "Pratikraman", nameHi: "प्रतिक्रमण", type: "multi", target: null, icon: "hands", note: "Tick every pratikraman you did today.",
+    options: [
+      { value: "raisi", en: "Raisi", hi: "राइसी", points: 10 },
+      { value: "devsi", en: "Devsi", hi: "देवसी", points: 10 },
+      { value: "pakkhi", en: "Pakkhi", hi: "पक्खी", points: 20 },
+    ],
+  },
   yesno("Kandmool tyag", "कंदमूल त्याग", "leaf", "No root vegetables today."),
   yesno("Boiled water only", "उकाला पानी", "water", "Drink only boiled water."),
   {

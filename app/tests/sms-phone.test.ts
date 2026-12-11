@@ -45,6 +45,8 @@ describe("OTP by our SMS phone", () => {
     expect(sent.path).toBe("/myniyam-sms-testtopic123456");
     expect(sent.body.to).toBe(p);
     const code = sent.body.message.match(/^(\d{4}) is your MyNiyam login code/)![1];
+    // The last line lets Android Chrome fill the code in by itself (WebOTP).
+    expect(sent.body.message.split("\n").at(-1)).toBe(`@myniyam.vercel.app #${code}`);
     const [row] = await sql()`select id, code, status, delivery from private.otp_log where phone = ${p}`;
     expect(row).toMatchObject({ code, status: "queued", delivery: "phone" });
     expect(sent.body.id).toBe(String(row.id));

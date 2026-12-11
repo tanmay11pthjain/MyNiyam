@@ -38,6 +38,18 @@ async function fetchToday(profileId: string): Promise<{ data: TodayResponse; off
   return { err: say(r.err) };
 }
 
+/** "Submitted" is remembered on this phone per person and day, so it still shows after the app is reopened. */
+const submittedKey = (profileId: string, date: string) => `mn_submitted.${profileId}.${date}`;
+function readSubmitted(profileId: string, date: string): boolean {
+  try { return localStorage.getItem(submittedKey(profileId, date)) === "1"; } catch { return false; }
+}
+function writeSubmitted(profileId: string, date: string, on: boolean) {
+  try { if (on) localStorage.setItem(submittedKey(profileId, date), "1"); else localStorage.removeItem(submittedKey(profileId, date)); } catch { /* private mode */ }
+}
+
+/** Tells the AP bubble at the top that points may have changed. */
+export const apChanged = () => window.dispatchEvent(new Event("mn:ap"));
+
 const yesterdayOf = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
 
 /** The home tab: today's niyams, a progress bar and the streak. Yesterday is changed from History. */
@@ -51,6 +63,9 @@ export function TodayTab({ profileId, sangh }: { profileId: string; sangh: { nam
   useEffect(() => { dataRef.current = data; }, [data]);
   const pending = useRef(new Map<string, { n: number; chain: Promise<unknown> }>());
   const [repairing, setRepairing] = useState(false);
+  // Every tap is saved at once; Submit waits for the last saves and confirms the day. A later tap asks again.
+  const [submitted, setSubmitted] = useState<string | null>(null); // the day submitted
+  const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async () => {
     const r = await fetchToday(profileId);
@@ -86,6 +101,18 @@ export function TodayTab({ profileId, sangh }: { profileId: string; sangh: { nam
   if (!data) return <div className="stack" aria-busy="true"><div className="skel" /><div className="skel" /><div className="skel" /></div>;
 
   const day = data.today;
+  const isSubmitted = submitted === day.date || (submitted === null && readSubmitted(profileId, day.date) && anyDone(day));
+
+  async function submit() {
+    setSubmitting(true);
+    await Promise.all([...pending.current.values()].map((x) => x.chain)); // the last taps reach the server first
+    if (queued().length) await sync();
+    setSubmitting(false);
+    setSubmitted(day.date);
+    writeSubmitted(profileId, day.date, true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    void load();
+  }
 
   function setNiyam(n: DayNiyam) {
     setData((d) => d && { ...d, today: { ...d.today, niyams: d.today.niyams.map((x) => (x.id === n.id ? n : x)) } });
@@ -94,6 +121,7 @@ export function TodayTab({ profileId, sangh }: { profileId: string; sangh: { nam
   /** Shows the change at once, then saves in order per niyam so quick taps land in the order they were made. */
   function log(n: DayNiyam, patch: LogPatch) {
     const before = anyDone(data!.today);
+    if (isSubmitted) { setSubmitted(null); writeSubmitted(profileId, day.date, false); }
     setNiyam(applyPatch(n, patch));
     const slot = pending.current.get(n.id) ?? { n: 0, chain: Promise.resolve() };
     slot.n += 1;
@@ -115,6 +143,7 @@ export function TodayTab({ profileId, sangh }: { profileId: string; sangh: { nam
         return;
       }
       if (!r.ok) { setToast(say(r.err)); if (slot.n === 0) void load(); return; }
+      apChanged();
       if (slot.n === 0) {
         setNiyam(r.data.niyam);
         // The streak moves only when the day goes from nothing done to something done (or back).
@@ -212,6 +241,26 @@ export function TodayTab({ profileId, sangh }: { profileId: string; sangh: { nam
             </div>
           )}
         </>
+      )}
+
+      {day.niyams.length > 0 && day.editable && (
+        isSubmitted ? (
+          <section className="card submitted" role="status">
+            <span className="submitted-tick" aria-hidden="true">✓</span>
+            <div>
+              <p><b>Today&apos;s niyams submitted. Anumodana!</b></p>
+              <p className="hint" lang="hi">आज के नियम जमा हो गए। अनुमोदना!</p>
+              <p className="hint">{waiting > 0 ? "Saved on this phone. They are sent when you're back online." : "You can still change them today."}</p>
+            </div>
+          </section>
+        ) : (
+          <div className="submit-wrap">
+            <Button busy={submitting} disabled={!day.niyams.some((n) => n.done)} onClick={() => void submit()}>
+              {submitting ? "Submitting…" : "Submit today's niyams"}
+            </Button>
+            <p className="hint center">{day.niyams.some((n) => n.done) ? "Each tap is already saved. Submit when you have filled everything." : "Tick the niyams you kept, then submit."}</p>
+          </div>
+        )
       )}
 
       {data.vows && <Vows vows={data.vows} today={day.date} onChanged={() => void load()} />}

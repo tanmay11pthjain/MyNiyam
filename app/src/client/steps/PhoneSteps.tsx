@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api, say } from "../api";
 import { Button, Msg, Title } from "../ui";
+import { useWebOtp } from "../webotp";
 import { formatPhone, normalizeIndianPhone } from "@/lib/phone";
 import type { OtpChannel, SendOtpResponse } from "@/lib/api-types";
 import { OTP_LENGTH, OTP_PATTERN } from "@/lib/otp-code";
@@ -91,6 +92,8 @@ export function OtpStep({ sent, onResent, onVerify, onChangeNumber }: {
   useEffect(() => { input.current?.focus(); }, [sent.at]);
 
   const wait = Math.max(0, Math.ceil((sent.at + sent.resendAfterSec * 1000 - now) / 1000));
+  // The SMS fills the box by itself on Android Chrome, then we continue.
+  useWebOtp((c) => { if (OTP_PATTERN.test(c) && !busy) { setCode(c); setErr(null); void verify(c); } }, sent.simulated ? false : sent.at);
 
   async function verify(c: string) {
     if (!OTP_PATTERN.test(c)) return;

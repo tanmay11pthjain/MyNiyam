@@ -8,7 +8,9 @@ import { useAdmin } from "./AdminApp";
 import { Icon } from "./icons";
 import { Confirm, LoadError, Loading, Sheet, sayAdmin, shortDate, useLoad, useToast } from "./kit";
 import { JoinForm } from "../JoinFields";
+import { DateRangePicker, presetRange, type Range } from "./DateRange";
 import type { MemberDetail, MembersPage as Page } from "@/lib/admin-types";
+import type { PersonReport } from "@/lib/report-types";
 import type { FormField } from "@/lib/forms";
 
 const AGES = [
@@ -162,6 +164,8 @@ function MemberView({ id }: { id: string }) {
         </div>
       </section>
 
+      <MemberReportSection id={m.id} />
+
       <div className="grid-2">
         <a className="btn btn-secondary" href={`tel:${m.phone.replace(/\s/g, "")}`}>Call</a>
         <a className="btn btn-secondary" href={`https://wa.me/${m.phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
@@ -199,11 +203,8 @@ function MemberView({ id }: { id: string }) {
 
       {can("admin") && <section className="section" aria-labelledby="data-h">
         <h2 id="data-h">Family&apos;s data request</h2>
-        <p className="hint">Use these only when the family asks for a copy of its data, or asks for it to be deleted.</p>
-        <div className="stack">
-          <a className="btn btn-secondary" href={`/api/admin/families/${m.accountId}/data`} download>Download the family&apos;s data</a>
-          <Button kind="quiet" onClick={() => setSheet("erase")}><span style={{ color: "var(--danger)" }}>Delete the family&apos;s data now</span></Button>
-        </div>
+        <p className="hint">Use this only when the family asks for its data to be deleted.</p>
+        <Button kind="quiet" onClick={() => setSheet("erase")}><span style={{ color: "var(--danger)" }}>Delete the family&apos;s data now</span></Button>
       </section>}
 
       {sheet === "edit" && <EditSheet id={m.id} onClose={() => setSheet(null)} onSaved={(x) => { d.set(x); setSheet(null); toast("Details saved"); }} />}
@@ -356,5 +357,52 @@ function AddSheet({ classes, onClose, onAdded }: { classes: { id: string; name: 
         {sent && <Button kind="quiet" onClick={() => { setSent(null); up({ code: "" }); }}>Change the number</Button>}
       </form>
     </Sheet>
+  );
+}
+
+const UNIT = { count: "times", duration: "min" } as Record<string, string>;
+const indiaToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+
+/** This member's niyams kept and attendance for chosen dates (this month to start), with an Excel download. */
+function MemberReportSection({ id }: { id: string }) {
+  const [today] = useState(indiaToday);
+  const [range, setRange] = useState<Range | null>(() => presetRange("month", today));
+  const q = range ? `from=${range.from}&to=${range.to}` : null;
+  const d = useLoad<PersonReport>(q ? `/api/admin/members/${id}/report?${q}` : null);
+  const r = d.state === "ready" ? d.data : null;
+  const t = r?.totals;
+  return (
+    <section className="section" aria-labelledby="rep-h">
+      <h2 id="rep-h">Report</h2>
+      <DateRangePicker today={today} initial="month" onChange={setRange} />
+      {!range ? <p className="hint">Choose a start and an end date (up to a year).</p>
+        : d.state === "loading" ? <Loading rows={2} />
+        : d.state === "error" ? <LoadError message={d.message} retry={d.retry} />
+        : r && t && (
+          <div className="card stack">
+            <div className="stats">
+              <div className="stat"><b>{t.ap.toLocaleString("en-IN")}</b><span>Aradhana Points</span></div>
+              <div className="stat"><b>{t.daysLogged}</b><span>{t.daysLogged === 1 ? "day" : "days"} with a niyam kept</span></div>
+              <div className="stat"><b>{t.attendancePct === null ? "–" : `${t.attendancePct}%`}</b><span>attendance</span></div>
+            </div>
+            {t.present + t.late + t.absent > 0
+              ? <p className="hint">Pathshala: {t.present} present · {t.late} late · {t.absent} absent{t.gathas ? ` · ${t.gathas} gathas` : ""}</p>
+              : <p className="hint">No attendance was taken in these dates.</p>}
+            {r.niyams.length === 0 ? <p className="hint">No niyams kept in these dates.</p> : (
+              <div className="list">
+                {r.niyams.map((n) => (
+                  <div key={n.name} className="row" style={{ cursor: "default" }}>
+                    <span className="grow">
+                      <span className="t">{n.name}</span>
+                      <span className="s">{n.days} {n.days === 1 ? "day" : "days"}{UNIT[n.type] ? ` · ${n.total.toLocaleString("en-IN")} ${UNIT[n.type]}` : ""} · {n.ap.toLocaleString("en-IN")} AP</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <a className="btn btn-secondary" href={`/api/admin/members/${id}/report?${q}&format=xlsx`} download>Download as Excel</a>
+          </div>
+        )}
+    </section>
   );
 }

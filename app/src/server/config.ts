@@ -26,6 +26,9 @@ const schema = z.object({
   // from the phone. Copy it from the gateway app's "Cloud connection" box.
   SMS_PHONE_RELAY: z.string().url().default("https://ntfy.sh"),
   SMS_PHONE_TOPIC: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
+  // The site's domain, as the last line of the login SMS ("@myniyam.vercel.app #1234"), so Android Chrome
+  // fills the code in by itself (WebOTP). Must be the domain members open the app on. Empty: no such line.
+  OTP_SMS_DOMAIN: z.string().regex(/^([a-z0-9-]+\.)+[a-z]{2,}$|^$/).default("myniyam.vercel.app"),
   // A private demo on a public URL with simulated codes: only these +91 numbers (comma-separated) can log in.
   DEMO_PHONES: z.string().default(""),
 

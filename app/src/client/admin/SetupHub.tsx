@@ -6,6 +6,7 @@ import { useAdmin } from "./AdminApp";
 import { Icon } from "./icons";
 import { Switch } from "./kit";
 import { readPrefs, savePrefs } from "../prefs";
+import { ThemePicker } from "../ThemePicker";
 import { useState } from "react";
 
 /** The Setup tab: everything that shapes the pathshala, one row each. */
@@ -38,6 +39,7 @@ export function SetupHub() {
       <div className="list">
         <Switch label="Hindi labels · हिंदी नाम" sub="Show Hindi names beside the English ones, on this phone." checked={hi} onChange={(v) => setHi(savePrefs({ adminHi: v }).adminHi)} />
       </div>
+      <div className="card"><ThemePicker /></div>
       <div className="push stack">
         <p className="hint center">Signed in as {me.phone}</p>
         <Button kind="quiet" onClick={async () => { await api("/api/admin/session", { method: "DELETE", body: {} }); window.location.replace("/admin/login"); }}>Log out</Button>

@@ -10,6 +10,7 @@ import { Switch } from "./admin/kit";
 import { applyPrefs, readPrefs, savePrefs } from "./prefs";
 import { clearOfflineData, readCopy, registerServiceWorker, saveCopy } from "./offline";
 import { TodayTab } from "./TodayTab";
+import { ThemePicker } from "./ThemePicker";
 import { SanghTab } from "./SanghTab";
 import { Reminders } from "./Reminders";
 import { useBack } from "./back";
@@ -77,8 +78,11 @@ export function Home() {
     }>
       <main className="screen app-main">
         <div className="sangh-line">
-          <p className="sangh-name">{me.sangh.name}</p>
-          {cls && <p className="class-name">{cls.name}</p>}
+          <div className="grow">
+            <p className="sangh-name">{me.sangh.name}</p>
+            {cls && <p className="class-name">{cls.name}</p>}
+          </div>
+          <ApBubble key={p.id} profileId={p.id} onOpen={() => { setTab("profile"); window.scrollTo(0, 0); }} />
         </div>
         {tab === "today" && <TodayTab profileId={p.id} sangh={{ name: me.sangh.name, code: me.sangh.joinCode }} />}
         {tab === "sangh" && <SanghTab sangh={{ name: me.sangh.name, code: me.sangh.joinCode }} />}
@@ -99,6 +103,31 @@ export function Home() {
   );
 }
 
+/** Total Aradhana Points, always at the top. Fresh on open, and again (shortly) after each log. */
+function ApBubble({ profileId, onOpen }: { profileId: string; onOpen: () => void }) {
+  const [ap, setAp] = useState<number | null>(() => readCopy<number>(`ap.${profileId}`));
+  const [bump, setBump] = useState(false);
+  useEffect(() => {
+    let live = true, t = 0;
+    const load = () => void api<Progress>("/api/progress").then((r) => {
+      if (!live || !r.ok) return;
+      setAp((before) => { if (before !== null && r.data.tej !== before) setBump(true); return r.data.tej; });
+      saveCopy(`ap.${profileId}`, r.data.tej);
+    });
+    load();
+    const changed = () => { window.clearTimeout(t); t = window.setTimeout(load, 700); };
+    window.addEventListener("mn:ap", changed);
+    return () => { live = false; window.clearTimeout(t); window.removeEventListener("mn:ap", changed); };
+  }, [profileId]);
+  if (ap === null) return null;
+  return (
+    <button type="button" className={`ap-bubble${bump ? " bump" : ""}`} onAnimationEnd={() => setBump(false)} onClick={onOpen}
+      aria-label={`${ap} Aradhana Points. Open my progress`}>
+      <span aria-hidden="true">✦</span><b>{ap.toLocaleString("en-IN")}</b><span>AP</span>
+    </button>
+  );
+}
+
 /** Hindi first and large text, for this phone. */
 function DisplaySettings() {
   const [p, setP] = useState(() => (typeof window === "undefined" ? null : readPrefs()));
@@ -106,6 +135,7 @@ function DisplaySettings() {
   return (
     <section className="card stack" aria-labelledby="ds-h">
       <h2 id="ds-h" className="sec-h">Display <span className="hi" lang="hi">दिखावट</span></h2>
+      <ThemePicker />
       <div className="list">
         <Switch label="Hindi first · हिंदी पहले" sub="Niyams and tabs show Hindi on top." checked={p.hiFirst} onChange={(v) => setP(savePrefs({ hiFirst: v }))} />
         <Switch label="Large text · बड़े अक्षर" sub="Bigger letters on every screen." checked={p.large} onChange={(v) => setP(savePrefs({ large: v }))} />
@@ -195,7 +225,7 @@ function ProfileTab({ p, me, cls }: { p: Profile; me: Me; cls?: string }) {
         <Link className="btn btn-secondary" href="/join">Join another pathshala</Link>
         <Button kind="quiet" busy={leaving} onClick={async () => { setLeaving(true); await api("/api/session/logout", { body: {} }); clearOfflineData(); goToLanding(); }}>Log out</Button>
       </div>
-      <MyData phone={me.phone} names={me.profiles.map((x) => x.name)} sanghName={me.sangh.name} otherPathshalas={me.family.some((x) => !x.here)} />
+      <MyData phone={me.phone} name={p.name} names={me.profiles.map((x) => x.name)} sanghName={me.sangh.name} otherPathshalas={me.family.some((x) => !x.here)} />
       <p className="hint center"><Link href="/privacy">Privacy</Link> · MyNiyam v{process.env.NEXT_PUBLIC_APP_VERSION} ({process.env.NEXT_PUBLIC_APP_COMMIT})</p>
     </div>
   );

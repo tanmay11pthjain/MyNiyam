@@ -5,7 +5,7 @@ import { createProfile, findSanghByCode, joinSangh } from "@/server/onboarding";
 import { clearMarks, getMonth, getSheet, saveMarks, setHoliday } from "@/server/admin/attendance";
 import { saveVolunteer } from "@/server/admin/volunteers";
 import { getHistory } from "@/server/today";
-import { exportMyData } from "@/server/privacy";
+import { myReport } from "@/server/person-report";
 
 let n = 0;
 const phone = () => `+9192${String(Date.now() % 1e6).padStart(6, "0")}${String(n++ % 100).padStart(2, "0")}`;
@@ -108,7 +108,8 @@ describe("attendance", () => {
     const h = (await getHistory(a.accountId, a.id, today.slice(0, 7)))!;
     expect(h.days.find((d) => d.date === today)?.attendance).toBe("late");
     expect(h.attendance).toEqual({ present: 0, late: 1, absent: 0 });
-    const data = (await exportMyData(a.accountId))!;
-    expect(data.people[0].attendance).toEqual([{ date: today, status: "late" }]);
+    const data = (await myReport(a.accountId, a.id))!;
+    expect(data.attendance).toEqual([{ date: today, status: "late", gathas: 0 }]);
+    expect(data.totals).toMatchObject({ present: 0, late: 1, absent: 0, attendancePct: 100 });
   });
 });

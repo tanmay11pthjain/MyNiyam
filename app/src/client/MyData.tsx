@@ -4,18 +4,20 @@ import { useBack } from "./back";
 import { api, say } from "./api";
 import { clearOfflineData } from "./offline";
 import { Button } from "./ui";
+import { useWebOtp } from "./webotp";
 import { OTP_LENGTH } from "@/lib/otp-code";
 
 type Words = { en: string; hi: string };
 
-/** Profile's "Your data": download a copy, or delete everything on this number after a fresh code. */
-export function MyData({ phone, names, sanghName, otherPathshalas }: { phone: string; names: string[]; sanghName: string; otherPathshalas: boolean }) {
+/** Profile's "Your data": download an Excel report of the person who is open, or delete everything on this number after a fresh code. */
+export function MyData({ phone, name, names, sanghName, otherPathshalas }: { phone: string; name: string; names: string[]; sanghName: string; otherPathshalas: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <section className="stack" aria-labelledby="mydata-h">
       <h2 id="mydata-h" className="label">Your data</h2>
-      {/* A plain link: the browser saves the file the server sends. */}
-      <a className="btn btn-secondary" href="/api/me/data" download>Download my data</a>
+      {/* A plain link: the browser saves the Excel file the server sends. */}
+      <a className="btn btn-secondary" href="/api/me/data" download>Download my data (Excel)</a>
+      <p className="hint">An Excel report of {name}: every niyam kept, Aradhana Points and pathshala attendance.</p>
       <Button kind="quiet" onClick={() => setOpen(true)}><span style={{ color: "var(--danger)" }}>Delete my data</span></Button>
       {open && <DeleteDialog phone={phone} names={names} sanghName={sanghName} otherPathshalas={otherPathshalas} onClose={() => setOpen(false)} />}
     </section>
@@ -48,6 +50,8 @@ function DeleteDialog({ phone, names, sanghName, otherPathshalas, onClose }: {
   }
 
   useBack(() => ref.current?.close());
+  // Android Chrome fills the code in from the SMS; deleting still needs the button.
+  useWebOtp((c) => { if (c.length === OTP_LENGTH) setCode(c); }, step === "code" && !simulated);
 
   return (
     <dialog ref={ref} className="sheet" aria-labelledby="del-title" onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) ref.current?.close(); }}>

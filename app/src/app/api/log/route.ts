@@ -11,7 +11,7 @@ const body = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   done: z.boolean().optional(),
   value: z.number().int().min(0).max(100000).optional(),
-  choice: z.string().max(40).nullable().optional(),
+  choice: z.string().max(520).nullable().optional(), // multi: ticked option values joined by commas
 });
 
 // POST /api/log { niyamId, date, done? | value? | choice? } → { niyam } | 400 log_window_closed | 404

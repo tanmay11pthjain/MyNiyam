@@ -16,7 +16,13 @@ const TYPES: { type: NiyamType; t: string; s: string }[] = [
   { type: "count", t: "A number", s: "e.g. 108 Navkar jaap" },
   { type: "duration", t: "Minutes", s: "e.g. 30 minutes of swadhyay" },
   { type: "choice", t: "Pick one option", s: "e.g. Ekasna, Ayambil or Upvas" },
+  { type: "multi", t: "Pick many options", s: "e.g. Pratikraman: Raisi, Devsi, Pakkhi" },
 ];
+
+/** Pick one / pick many: each option carries its own AP, shown in its box (empty boxes start at the niyam's AP). */
+const hasOptions = (t: NiyamType) => t === "choice" || t === "multi";
+const withOptionPoints = (n: NiyamInput): NiyamInput =>
+  hasOptions(n.type) ? { ...n, options: n.options.map((o) => ({ ...o, points: o.points ?? n.points })) } : n;
 
 const BLANK: NiyamInput = {
   name: "", nameHi: null, type: "yesno", target: null, options: [], icon: "lamp", note: null,
@@ -137,7 +143,7 @@ function NiyamEditor({ editing, classes, onClose, onSaved }: {
   editing: Editing; classes: { id: string; name: string }[]; onClose: () => void; onSaved: (n: Niyam[], words: string) => void;
 }) {
   const { niyam } = editing;
-  const [f, setF] = useState<NiyamInput>(editing.draft);
+  const [f, setF] = useState<NiyamInput>(() => withOptionPoints(editing.draft));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -147,7 +153,7 @@ function NiyamEditor({ editing, classes, onClose, onSaved }: {
   function problem(): string | null {
     if (!f.name.trim()) return "Write the niyam's name.";
     if ((f.type === "count" || f.type === "duration") && !f.target) return f.type === "count" ? "Write the daily target, for example 108." : "Write how many minutes.";
-    if (f.type === "choice" && (f.options.length < 2 || f.options.some((o) => !o.en.trim()))) return "Write at least two options.";
+    if (hasOptions(f.type) && (f.options.length < 2 || f.options.some((o) => !o.en.trim()))) return "Write at least two options.";
     if (!f.allClasses && f.classIds.length === 0) return "Pick at least one class.";
     if (f.schedule === "weekdays" && f.weekdays.length === 0) return "Pick at least one day.";
     if (f.schedule === "dates" && f.dates.length === 0) return "Add at least one date.";
@@ -159,7 +165,9 @@ function NiyamEditor({ editing, classes, onClose, onSaved }: {
     const p = problem();
     if (p) { setErr(p); return; }
     setBusy(true);
-    const r = await api<{ niyams: Niyam[] }>(niyam ? `/api/admin/niyams/${niyam.id}` : "/api/admin/niyams", { method: niyam ? "PUT" : "POST", body: f });
+    // An option's AP box left empty earns nothing, exactly as the admin sees it.
+    const body = hasOptions(f.type) ? { ...f, options: f.options.map((o) => ({ ...o, points: o.points ?? 0 })) } : f;
+    const r = await api<{ niyams: Niyam[] }>(niyam ? `/api/admin/niyams/${niyam.id}` : "/api/admin/niyams", { method: niyam ? "PUT" : "POST", body });
     setBusy(false);
     if (r.ok) onSaved(r.data.niyams, niyam ? "Niyam saved" : `Added ${f.name}`); else setErr(sayAdmin(r.err));
   }
@@ -191,7 +199,9 @@ function NiyamEditor({ editing, classes, onClose, onSaved }: {
             {TYPES.map((t) => (
               <button key={t.type} type="button" role="radio" aria-checked={f.type === t.type} className="choice" style={{ minHeight: 64 }}
                 onClick={() => set({ type: t.type, target: t.type === "count" ? f.target ?? 108 : t.type === "duration" ? f.target ?? 30 : null,
-                  options: t.type === "choice" && f.options.length < 2 ? [{ value: "o1", en: "" }, { value: "o2", en: "" }] : f.options })}>
+                  options: hasOptions(t.type)
+                    ? (f.options.length < 2 ? [{ value: "o1", en: "" }, { value: "o2", en: "" }] : f.options).map((o) => ({ ...o, points: o.points ?? 10 }))
+                    : f.options })}>
                 <span className="radio-dot" aria-hidden="true" />
                 <span className="grow"><span className="t">{t.t}</span><span className="s">{t.s}</span></span>
               </button>
@@ -207,14 +217,14 @@ function NiyamEditor({ editing, classes, onClose, onSaved }: {
           </div>
         )}
 
-        {f.type === "choice" && (
+        {hasOptions(f.type) && (
           <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="label">Options</legend>
             {f.options.map((o, i) => (
               <div key={o.value} style={{ display: "flex", gap: "var(--s-2)" }}>
                 <input aria-label={`Option ${i + 1}`} className="input input-sm" value={o.en} maxLength={40} placeholder={`Option ${i + 1}`}
                   onChange={(e) => set({ options: f.options.map((x, j) => (j === i ? { ...x, en: e.target.value } : x)) })} />
-                <input aria-label={`AP for option ${i + 1}`} className="input input-sm opt-tej" inputMode="numeric" maxLength={3} placeholder={`${f.points} AP`}
+                <input aria-label={`AP for option ${i + 1}`} className="input input-sm opt-tej" inputMode="numeric" maxLength={3} placeholder="AP"
                   value={o.points ?? ""} onChange={(e) => {
                     const v = e.target.value.replace(/\D/g, "");
                     set({ options: f.options.map((x, j) => (j === i ? { ...x, points: v ? Math.min(500, Number(v)) : undefined } : x)) });
@@ -224,8 +234,10 @@ function NiyamEditor({ editing, classes, onClose, onSaved }: {
               </div>
             ))}
             {f.options.length < 12 && <button type="button" className="chip" style={{ justifySelf: "start" }}
-              onClick={() => set({ options: [...f.options, { value: `o${Date.now().toString(36)}`, en: "" }] })}>+ Add an option</button>}
-            <p className="hint">Tapasya levels: put them from small to big and give bigger ones more AP (for example Navkarsi 10, Ekasan 30, Upvas 100). Empty uses {f.points} AP.</p>
+              onClick={() => set({ options: [...f.options, { value: `o${Date.now().toString(36)}`, en: "", points: 10 }] })}>+ Add an option</button>}
+            <p className="hint">{f.type === "multi"
+              ? "Members tick every option they did. They earn the AP of each option ticked (for example Raisi 10, Devsi 10, Pakkhi 30)."
+              : "Tapasya levels: put them from small to big and give bigger ones more AP (for example Navkarsi 10, Ekasan 30, Upvas 100)."} The box on the right is the option&apos;s AP.</p>
           </fieldset>
         )}
 
@@ -284,11 +296,13 @@ function NiyamEditor({ editing, classes, onClose, onSaved }: {
               <p className="hint">{f.timeHint === "navkarsi" ? "Members see \"By 7:14 am\": 48 minutes after sunrise." : f.timeHint === "chauvihar" ? "Members see \"Before 6:02 pm\": sunset." : "Times come from your pathshala's place (Setup, Pathshala)."}</p>
             </div>
           )}
-          <div className="field">
-            <label className="label" htmlFor="ntej">Aradhana Points (AP) for keeping it</label>
-            <PointsInput id="ntej" value={f.points} onChange={(points) => set({ points })} />
-            <p className="hint">{f.type === "count" || f.type === "duration" ? `${f.points} AP for each ${f.type === "count" ? "count" : "minute"}, up to 10 a day.` : "Members earn these Aradhana Points (AP) each time they keep it."} Any number from 0 (no AP) to 100.</p>
-          </div>
+          {!hasOptions(f.type) && (
+            <div className="field">
+              <label className="label" htmlFor="ntej">Aradhana Points (AP) for keeping it</label>
+              <PointsInput id="ntej" value={f.points} onChange={(points) => set({ points })} />
+              <p className="hint">{f.type === "count" || f.type === "duration" ? `${f.points} AP for each ${f.type === "count" ? "count" : "minute"}, up to 10 a day.` : "Members earn these Aradhana Points (AP) each time they keep it."} Any number from 0 (no AP) to 100.</p>
+            </div>
+          )}
           <Switch label="Counts in daily progress" sub={f.isCore ? "A core niyam." : "Optional: members can log it, but it doesn't count."} checked={f.isCore} onChange={(v) => set({ isCore: v })} />
         </div>
 

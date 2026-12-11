@@ -11,7 +11,10 @@ const TIMEOUT_MS = 8000;
 
 export function otpText(code: string): string {
   const minutes = Math.ceil(config().OTP_TTL_SEC / 60);
-  return `${code} is your MyNiyam login code. It works for ${minutes} minutes. Do not share it with anyone.`;
+  const text = `${code} is your MyNiyam login code. It works for ${minutes} minutes. Do not share it with anyone.`;
+  // The last line lets the phone's browser fill the code in by itself (WebOTP on Android Chrome).
+  const domain = config().OTP_SMS_DOMAIN;
+  return domain ? `${text}\n\n@${domain} #${code}` : text;
 }
 
 /** Hands the SMS to the relay. Resolves once the relay has it; the phone sends it a moment later. */

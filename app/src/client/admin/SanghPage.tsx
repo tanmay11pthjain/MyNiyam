@@ -6,7 +6,8 @@ import { api } from "../api";
 import { Button, SanghLogo } from "../ui";
 import { useAdmin } from "./AdminApp";
 import { Icon } from "./icons";
-import { Confirm, LoadError, Loading, Sheet, Switch, sayAdmin, shrinkImage, upload, useLoad, useToast } from "./kit";
+import { Confirm, LoadError, Loading, Sheet, Switch, sayAdmin, upload, useLoad, useToast } from "./kit";
+import { useCropper } from "../Cropper";
 import { CITIES, NAVKARSI_AFTER_SUNRISE_MIN, clock, sunTimes } from "@/lib/sun";
 import type { SanghProfile } from "@/lib/admin-types";
 import { formatPhone } from "@/lib/phone";
@@ -215,6 +216,7 @@ function SunPlace({ profile, onChange }: { profile: SanghProfile; onChange: (p: 
 
 function Details({ profile, onSaved }: { profile: SanghProfile; onSaved: (p: SanghProfile) => void }) {
   const toast = useToast();
+  const { crop, cropper } = useCropper();
   const [f, setF] = useState({
     name: profile.name, nameHi: profile.nameHi ?? "", city: profile.city, area: profile.area ?? "",
     sampraday: profile.sampraday ?? "", contactPhone: profile.contactPhone ? formatPhone(profile.contactPhone).replace("+91 ", "") : "", about: profile.about ?? "",
@@ -238,7 +240,9 @@ function Details({ profile, onSaved }: { profile: SanghProfile; onSaved: (p: San
     if (!file) return;
     setLogoBusy(true);
     try {
-      const r = await upload<{ logoUrl: string }>("/api/admin/sangh/logo", await shrinkImage(file, 512));
+      const picked = await crop(file, { aspect: 1, size: 512, title: "Adjust the logo" });
+      if (!picked) { setLogoBusy(false); if (fileRef.current) fileRef.current.value = ""; return; }
+      const r = await upload<{ logoUrl: string }>("/api/admin/sangh/logo", picked);
       if (r.ok) { setLogo(r.data.logoUrl); toast("Logo updated"); } else toast(sayAdmin(r.err));
     } catch {
       toast("That file isn't a picture we can read. Try a JPG or PNG.");
@@ -249,6 +253,7 @@ function Details({ profile, onSaved }: { profile: SanghProfile; onSaved: (p: San
 
   return (
     <section className="section" aria-labelledby="det-h">
+      {cropper}
       <h2 id="det-h">Details</h2>
       <div className="card stack-lg">
         <div style={{ display: "flex", alignItems: "center", gap: "var(--s-4)" }}>

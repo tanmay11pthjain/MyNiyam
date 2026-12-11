@@ -4,6 +4,7 @@ import { sql } from "@/server/db";
 import { createProfile, findSanghByCode, joinSangh } from "@/server/onboarding";
 import { copyClassNiyams, createNiyam, niyamInput } from "@/server/admin/niyams";
 import { getProgress, getToday, setLog } from "@/server/today";
+import { memberReport } from "@/server/person-report";
 
 let n = 0;
 const phone = () => `+9190${String(Date.now() % 1e6).padStart(6, "0")}${String(n++ % 100).padStart(2, "0")}`;
@@ -51,6 +52,28 @@ describe("tithi niyams and tapasya levels", () => {
     expect((await getProgress(m.accountId, m.id))!.tejToday).toBe(100);
     await setLog(m.accountId, m.id, { niyamId: id, date: today, choice: "x" });
     expect((await getProgress(m.accountId, m.id))!.tejToday).toBe(10);
+  });
+
+  it("pick many: ticks any number of options, earns each one's AP, and the member report lists them", async () => {
+    expect(niyamInput.safeParse({ name: "Bad", type: "multi", options: [{ value: "a,b", en: "A" }, { value: "c", en: "C" }] }).success).toBe(false);
+    expect(niyamInput.safeParse({ name: "Bad", type: "multi", options: [{ value: "a", en: "A" }] }).success).toBe(false);
+    const body = niyamInput.parse({ name: "Pratikraman " + n, type: "multi", points: 10, allClasses: false, classIds: [classB],
+      options: [{ value: "raisi", en: "Raisi", points: 10 }, { value: "devsi", en: "Devsi", points: 15 }, { value: "pakkhi", en: "Pakkhi", points: 30 }] });
+    const id = (await createNiyam(admin, heer, body)).find((x) => x.name === body.name)!.id;
+    const m = await member(classB);
+    // An option that isn't the admin's is refused.
+    expect(await setLog(m.accountId, m.id, { niyamId: id, date: today, choice: "raisi,feast" })).toEqual({ ok: false, reason: "invalid_choice" });
+    // Stored in the niyam's own order, whatever order they were ticked in.
+    const two = await setLog(m.accountId, m.id, { niyamId: id, date: today, choice: "pakkhi,raisi" });
+    expect(two.ok && two.niyam).toMatchObject({ choice: "raisi,pakkhi", done: true });
+    expect((await getProgress(m.accountId, m.id))!.tejToday).toBe(40);
+    const r = (await memberReport(admin, heer, m.id, today, today))!;
+    expect(r.daily.find((d) => d.niyam === body.name)).toMatchObject({ picked: "Raisi, Pakkhi", ap: 40 });
+    expect(r.totals.ap).toBe(40);
+    // Unticking everything clears the day.
+    await setLog(m.accountId, m.id, { niyamId: id, date: today, choice: null });
+    expect(await sql()`select 1 from public.niyam_logs where profile_id = ${m.id} and niyam_id = ${id}`).toHaveLength(0);
+    expect((await getProgress(m.accountId, m.id))!.tejToday).toBe(0);
   });
 
   it("copies one class's niyams to another, once", async () => {

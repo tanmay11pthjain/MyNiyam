@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, say } from "./api";
-import { shrinkImage, upload } from "./images";
+import { upload } from "./images";
+import { useCropper } from "./Cropper";
 import { JoinForm, type JoinValues } from "./JoinFields";
 import { Button, Chevron, Frame, Msg, Title } from "./ui";
 import type { ApiError, FamilyMember, Me, Profile } from "@/lib/api-types";
@@ -238,6 +239,7 @@ function SetupPerson({ me, profile, onDone }: { me: Me; profile: Profile; onDone
   const [fieldErrs, setFieldErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<Words | null>(null);
+  const { crop, cropper } = useCropper();
   const catchUp = profile.setupDone && (profile.missing?.length ?? 0) > 0;
   // A catch-up visit asks only the new questions; everything else is already answered and kept.
   const fields = catchUp ? me.formFields.filter((f) => profile.missing!.includes(f.key)) : me.formFields;
@@ -264,7 +266,9 @@ function SetupPerson({ me, profile, onDone }: { me: Me; profile: Profile; onDone
 
   async function uploadPhoto(file: File): Promise<boolean> {
     try {
-      const r = await upload<{ photoUrl: string }>(`/api/profiles/${profile.id}/photo`, await shrinkImage(file, 512));
+      const picked = await crop(file, { aspect: 1, size: 512, round: true, title: "Adjust the photo" });
+      if (!picked) return false; // cancelled
+      const r = await upload<{ photoUrl: string }>(`/api/profiles/${profile.id}/photo`, picked);
       if (r.ok) { setValues((v) => ({ ...v, photoUrl: r.data.photoUrl })); setFieldErrs((e) => ({ ...e, photo: "" })); return true; }
       setErr(say(r.err));
     } catch {
@@ -276,6 +280,7 @@ function SetupPerson({ me, profile, onDone }: { me: Me; profile: Profile; onDone
   const self = profile.relation === "self";
   return (
     <div className="screen">
+      {cropper}
       {catchUp ? (
         <Title en="A few new questions" hi="कुछ नए सवाल" lead={`${me.sangh.name} added questions. Please answer them${self ? "" : ` for ${profile.name}`} to carry on.`} />
       ) : (

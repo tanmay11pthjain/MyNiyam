@@ -259,6 +259,14 @@ export async function setLog(accountId: string, profileId: string, input: LogInp
           if (!n.options.some((o) => o.value === input.choice)) return { ok: false as const, reason: "invalid_choice" as const };
           keep = { done: true, value: null, choice: input.choice };
         }
+      } else if (n.type === "multi") {
+        // The ticked options, kept in the niyam's own order; none ticked clears the day.
+        if (input.choice) {
+          const picked = new Set(input.choice.split(","));
+          if ([...picked].some((v) => !n.options.some((o) => o.value === v))) return { ok: false as const, reason: "invalid_choice" as const };
+          const joined = n.options.filter((o) => picked.has(o.value)).map((o) => o.value).join(",");
+          if (joined) keep = { done: true, value: null, choice: joined };
+        }
       } else {
         if (typeof input.value !== "number") return { ok: false as const, reason: "bad_request" as const };
         if (input.value > 0) keep = { done: true, value: input.value, choice: null }; // a counter: the first one counts, no upper limit

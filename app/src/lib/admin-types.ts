@@ -44,7 +44,8 @@ export type AdminClass = {
   leaderboard: boolean;
 };
 
-export type NiyamType = "yesno" | "count" | "duration" | "choice";
+/** multi: "pick many", any number of options ticked (e.g. Pratikraman: Raisi, Devsi, Pakkhi). */
+export type NiyamType = "yesno" | "count" | "duration" | "choice" | "multi";
 export type NiyamStatus = "active" | "paused" | "archived";
 /** points: this level's own AP (tapasya levels); missing = the niyam's points. */
 export type NiyamOption = { value: string; en: string; hi?: string; points?: number };
